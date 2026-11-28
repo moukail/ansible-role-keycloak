@@ -1,0 +1,40 @@
+---
+keycloak_version: "26.4.7"
+keycloak_download_url: https://github.com/keycloak/keycloak/releases/download/{{ keycloak_version }}/keycloak-{{ keycloak_version }}.tar.gz
+keycloak_archive_checksum: ""
+
+keycloak_dir: "/opt/keycloak"
+
+keycloak_user: keycloak
+keycloak_group: keycloak
+
+keycloak_config_dir: /opt/keycloak/config
+keycloak_data_dir: /opt/keycloak/data
+keycloak_log_dir: /opt/keycloak/logs
+keycloak_service_name: keycloak
+
+keycloak_manage_postgresql: true
+keycloak_db_name: keycloak
+keycloak_db_user: keycloak
+keycloak_db_password: "CHANGE_ME_USE_VAULT"
+keycloak_db_host: 127.0.0.1
+keycloak_db_port: 5432
+
+keycloak_admin_username: kcadmin
+keycloak_admin_password: "CHANGE_ME_USE_VAULT"
+
+keycloak_hostname: localhost
+keycloak_http_enabled: false
+keycloak_http_port: 8080
+keycloak_https_port: 8443
+keycloak_management_port: 9000
+keycloak_hostname_strict: false
+
+keycloak_manage_certs: true
+keycloak_tls_enabled: true
+keycloak_certs_dir: "{{ keycloak_dir }}/certs"
+keycloak_tls_cert_path: "{{ keycloak_certs_dir }}/server.crt"
+keycloak_tls_key_path: "{{ keycloak_certs_dir }}/server.key"
+
+keycloak_health_enabled: true
+keycloak_metrics_enabled: true

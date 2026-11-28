@@ -1,0 +1,17 @@
+# Managed by Ansible. Do not edit manually.
+db=postgres
+db-url=jdbc:postgresql://{{ keycloak_db_host }}:{{ keycloak_db_port }}/{{ keycloak_db_name }}
+db-username={{ keycloak_db_user }}
+db-password={{ keycloak_db_password }}
+
+hostname={{ keycloak_hostname }}
+hostname-strict={{ 'true' if keycloak_hostname_strict else 'false' }}
+http-enabled={{ 'true' if keycloak_http_enabled else 'false' }}
+http-port={{ keycloak_http_port }}
+https-port={{ keycloak_https_port }}
+health-enabled={{ 'true' if keycloak_health_enabled else 'false' }}
+metrics-enabled={{ 'true' if keycloak_metrics_enabled else 'false' }}
+{% if keycloak_tls_enabled %}
+https-certificate-file={{ keycloak_tls_cert_path }}
+https-certificate-key-file={{ keycloak_tls_key_path }}
+{% endif %}

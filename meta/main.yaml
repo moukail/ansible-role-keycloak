@@ -1,0 +1,34 @@
+#SPDX-License-Identifier: MIT-0
+---
+galaxy_info:
+  author: I Moukafih
+  description: Ansible Role for Keycloak
+  license: MIT
+  min_ansible_version: "2.16"
+  galaxy_tags:
+    - keycloak
+    - iam
+    - sso
+
+dependencies:
+  - role: ansible-role-cert-generator
+    when: keycloak_manage_certs | bool
+    vars:
+      cert_ca_dir: /etc/pki/tls/
+      cert_ca_certificate_path: /etc/pki/tls/ca.crt
+      cert_dir: "{{ keycloak_certs_dir }}"
+      cert_certificate_path: "{{ keycloak_tls_cert_path }}"
+      cert_key_path: "{{ keycloak_tls_key_path }}"
+  - role: ansible-role-postgresql
+    when: keycloak_manage_postgresql | bool
+    vars:
+      postgresql_users:
+        - name: "{{ keycloak_db_user }}"
+          password: "{{ keycloak_db_password }}"
+          role_attr_flags: LOGIN
+          state: present
+      postgresql_databases:
+        - name: "{{ keycloak_db_name }}"
+          owner: "{{ keycloak_db_user }}"
+          encoding: UTF-8
+          state: present

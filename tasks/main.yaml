@@ -1,0 +1,180 @@
+---
+- name: Validate supported OS family
+  ansible.builtin.assert:
+    that:
+      - ansible_os_family in ['Debian', 'RedHat']
+    fail_msg: "This role supports Debian-family and Red Hat-family systems."
+
+- name: Validate secrets are overridden
+  ansible.builtin.assert:
+    that:
+      - keycloak_admin_password != 'CHANGE_ME_USE_VAULT'
+      - keycloak_db_password != 'CHANGE_ME_USE_VAULT'
+      - keycloak_admin_password | length >= 12
+      - keycloak_db_password | length >= 12
+    fail_msg: "Set strong keycloak_admin_password and keycloak_db_password values, preferably with Ansible Vault."
+  #no_log: true
+
+- name: Create Keycloak group
+  ansible.builtin.group:
+    name: "{{ keycloak_group }}"
+    system: true
+    state: present
+
+- name: Create Keycloak service account
+  ansible.builtin.user:
+    name: "{{ keycloak_user }}"
+    group: "{{ keycloak_group }}"
+    system: true
+    home: "{{ keycloak_dir }}/data"
+    shell: /sbin/nologin
+    create_home: false
+    state: present
+
+- name: Create Keycloak directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner | default(keycloak_user) }}"
+    group: "{{ item.group | default(keycloak_group) }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ keycloak_dir }}/data", mode: "0750" }
+    - { path: "{{ keycloak_dir }}/logs", mode: "0750" }
+    - { path: "{{ keycloak_dir }}/config", owner: root, group: "{{ keycloak_group }}", mode: "0750" }
+
+- name: Check whether Keycloak is already extracted
+  ansible.builtin.stat:
+    path: "{{ keycloak_dir }}/bin/kc.sh"
+  register: keycloak_extracted
+
+- name: Install Keycloak dependencies and extract archive
+  ansible.builtin.include_tasks: install.yaml
+  when: not keycloak_extracted.stat.exists
+
+- name: Set ownership of Keycloak installation
+  ansible.builtin.file:
+    path: "{{ keycloak_dir }}"
+    state: directory
+    setype: _default
+    owner: "{{ keycloak_user }}"
+    group: "{{ keycloak_group }}"
+    recurse: true
+  when: not keycloak_extracted.stat.exists
+
+- name: Ensure Keycloak can read TLS certificate and private key
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    owner: root
+    group: "{{ keycloak_group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ keycloak_tls_cert_path }}", mode: "0644" }
+    - { path: "{{ keycloak_tls_key_path }}", mode: "0640" }
+  when: keycloak_tls_enabled
+
+- name: Configure Keycloak
+  ansible.builtin.template:
+    src: keycloak.conf.j2
+    dest: "{{ keycloak_dir }}/config/keycloak.conf"
+    owner: root
+    group: "{{ keycloak_group }}"
+    mode: "0640"
+  register: keycloak_config_result
+
+- name: Check whether Keycloak optimized build marker exists
+  ansible.builtin.stat:
+    path: "{{ keycloak_dir }}/.kc-built"
+  register: keycloak_built_marker
+
+- name: Build optimized Keycloak image
+  ansible.builtin.command:
+    cmd: "{{ keycloak_dir }}/bin/kc.sh --config-file={{ keycloak_dir }}/config/keycloak.conf build"
+    chdir: "{{ keycloak_dir }}"
+  environment:
+    KC_HOME: "{{ keycloak_dir }}"
+  register: keycloak_build_result
+  when: not keycloak_extracted.stat.exists or keycloak_config_result is changed or not keycloak_built_marker.stat.exists
+
+- name: Set ownership of built Keycloak libraries
+  ansible.builtin.file:
+    path: "{{ keycloak_dir }}/lib"
+    state: directory
+    owner: root
+    group: "{{ keycloak_group }}"
+    recurse: true
+  when: keycloak_build_result is changed
+
+- name: Record Keycloak optimized build marker
+  ansible.builtin.file:
+    path: "{{ keycloak_dir }}/.kc-built"
+    state: touch
+    owner: root
+    group: "{{ keycloak_group }}"
+    mode: "0644"
+  when: keycloak_build_result is changed
+
+- name: Check whether Keycloak admin user is already bootstrapped
+  ansible.builtin.stat:
+    path: "{{ keycloak_dir }}/.kc-admin-bootstrapped"
+  register: keycloak_admin_bootstrapped
+
+- name: Bootstrap Keycloak admin user
+  ansible.builtin.command:
+    cmd: >-
+      {{ keycloak_dir }}/bin/kc.sh
+      --config-file={{ keycloak_dir }}/config/keycloak.conf
+      bootstrap-admin user
+      --optimized
+      --no-prompt
+      --http-management-port=0
+      --username:env KC_BOOTSTRAP_ADMIN_USERNAME
+      --password:env KC_BOOTSTRAP_ADMIN_PASSWORD
+    chdir: "{{ keycloak_dir }}"
+  become_user: "{{ keycloak_user }}"
+  environment:
+    KC_HOME: "{{ keycloak_dir }}"
+    KC_BOOTSTRAP_ADMIN_USERNAME: "{{ keycloak_admin_username }}"
+    KC_BOOTSTRAP_ADMIN_PASSWORD: "{{ keycloak_admin_password }}"
+  register: keycloak_bootstrap_admin
+  changed_when: >-
+    'user with username exists' not in (keycloak_bootstrap_admin.stdout | default(''))
+    and 'user with username exists' not in (keycloak_bootstrap_admin.stderr | default(''))
+  when: not keycloak_admin_bootstrapped.stat.exists
+  #no_log: true
+
+- name: Record Keycloak admin bootstrap marker
+  ansible.builtin.file:
+    path: "{{ keycloak_dir }}/.kc-admin-bootstrapped"
+    state: touch
+    owner: root
+    group: "{{ keycloak_group }}"
+    mode: "0644"
+  when: not keycloak_admin_bootstrapped.stat.exists
+
+- name: Configure systemd service
+  ansible.builtin.template:
+    src: keycloak.service.j2
+    dest: "/etc/systemd/system/{{ keycloak_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Enable and start Keycloak
+  ansible.builtin.systemd:
+    name: "{{ keycloak_service_name }}"
+    enabled: true
+    daemon_reload: true
+    state: started
+
+- name: Wait for Keycloak health endpoint
+  ansible.builtin.uri:
+    url: "{{ 'https' if keycloak_tls_enabled else 'http' }}://127.0.0.1:{{ keycloak_management_port }}/health/ready"
+    validate_certs: false
+    status_code: 200
+    return_content: false
+  register: keycloak_health
+  retries: 12
+  delay: 5
+  until: keycloak_health.status == 200
+  when: keycloak_health_enabled

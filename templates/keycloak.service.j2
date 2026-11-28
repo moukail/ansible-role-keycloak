@@ -1,0 +1,33 @@
+[Unit]
+Description=Keycloak Identity and Access Management
+After=network-online.target{% if keycloak_manage_postgresql %} {{ postgresql_service_name | default('postgresql.service') }}{% endif %}
+Wants=network-online.target
+{% if keycloak_manage_postgresql %}
+Requires={{ postgresql_service_name | default('postgresql.service') }}
+{% endif %}
+
+[Service]
+Type=exec
+User={{ keycloak_user }}
+Group={{ keycloak_group }}
+WorkingDirectory={{ keycloak_dir }}
+Environment=KC_HOME={{ keycloak_dir }}
+Environment=KC_CONFIG_FILE={{ keycloak_dir }}/config/keycloak.conf
+#Environment=KC_BOOTSTRAP_ADMIN_USERNAME={{ keycloak_admin_username }}
+#Environment=KC_BOOTSTRAP_ADMIN_PASSWORD={{ keycloak_admin_password }}
+ExecStart={{ keycloak_dir }}/bin/kc.sh --config-file={{ keycloak_dir }}/config/keycloak.conf start --optimized
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=180
+TimeoutStopSec=60
+LimitNOFILE=65536
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths={{ keycloak_dir }}/logs {{ keycloak_dir }}/data
+SuccessExitStatus=143
+
+[Install]
+WantedBy=multi-user.target

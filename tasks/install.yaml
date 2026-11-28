@@ -1,0 +1,64 @@
+---
+- name: Install Debian packages
+  ansible.builtin.apt:
+    name:
+      - ca-certificates
+      - curl
+      - tar
+      - gzip
+      - openjdk-21-jre-headless
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+  when: ansible_os_family == 'Debian'
+
+- name: Install Red Hat packages
+  ansible.builtin.dnf:
+    name:
+      - ca-certificates
+      - curl
+      - tar
+      - gzip
+      - java-21-openjdk-headless
+    state: present
+  when: ansible_os_family == 'RedHat'
+
+- name: Create temporary build directory
+  ansible.builtin.tempfile:
+    state: directory
+    suffix: build
+  register: tmp_dir
+
+- name: Download Keycloak archive
+  ansible.builtin.get_url:
+    url: "{{ keycloak_download_url }}"
+    dest: "{{ tmp_dir.path }}/keycloak-{{ keycloak_version }}.tar.gz"
+    mode: "0644"
+    checksum: "{{ keycloak_archive_checksum if keycloak_archive_checksum | length > 0 else omit }}"
+  register: keycloak_download
+
+- name: Extract Keycloak
+  ansible.builtin.unarchive:
+    src: "{{ keycloak_download.dest }}"
+    dest: "{{ tmp_dir.path }}"
+    remote_src: true
+  register: keycloak_extract
+
+- name: Set build_dir
+  ansible.builtin.set_fact:
+    build_dir: "{{ tmp_dir.path }}/keycloak-{{ keycloak_version }}"
+
+- name: Copy Keycloak files into installation directory
+  ansible.builtin.copy:
+    src: "{{ build_dir }}/"
+    dest: "{{ keycloak_dir }}"
+    remote_src: true
+    setype: _default
+
+- name: Remove temporary Keycloak build directory
+  ansible.builtin.file:
+    path: "{{ tmp_dir.path }}"
+    state: absent
+  when:
+    - not keycloak_extracted.stat.exists
+    - tmp_dir is defined
