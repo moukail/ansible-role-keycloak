@@ -13,6 +13,11 @@ sudo /opt/keycloak/bin/kcadm.sh config credentials \
 sudo /opt/keycloak/bin/kcadm.sh create realms -s realm=demorealm -s enabled=true
 ```
 
+### Create client
+```bash
+sudo /opt/keycloak/bin/kcadm.sh create clients -r external_providers -s clientId=ocp_rhbk
+```
+
 ### Create groups
 ```bash
 sudo /opt/keycloak/bin/kcadm.sh create groups --config "$KCADM_CFG" -r demorealm -s name=developers -i
@@ -57,9 +62,42 @@ sudo /opt/keycloak/bin/kcadm.sh get clients \
 -r external_providers -q clientId=my-app
 ```
 
-### 
+### Generate a JSON file, which contains the client ID, the authentication server URL, and the client secret. 
 ```bash
 sudo /opt/keycloak/bin/kcadm.sh get \
-clients/b9c916b7-086e-4407-8729-882e387efd2f/installation/providers/keycloak-oidc-keycloak-json \
--r external_providers > rhbk.json
+  clients/$CLIENT_ID/installation/providers/keycloak-oidc-keycloak-json \
+  -r external_providers > rhbk.json
+```
+
+
+### Add the groups protocol mapper to client
+```bash
+KCADM=/opt/keycloak/bin/kcadm.sh
+KCADM_CFG=/tmp/kcadm.config
+
+sudo $KCADM config credentials --config "$KCADM_CFG" \
+  --server http://127.0.0.1:8080 --realm master \
+  --user kcadmin --password 'pass_1234!@#'
+
+CLIENT_UUID=$(sudo $KCADM get clients --config "$KCADM_CFG" \
+  -r external_providers -q clientId=ocp_rhbk --fields id --format csv --noquotes)
+
+sudo $KCADM create "clients/$CLIENT_UUID/protocol-mappers/models" \
+  --config "$KCADM_CFG" -r external_providers \
+  -s name=groups \
+  -s protocol=openid-connect \
+  -s protocolMapper=oidc-group-membership-mapper \
+  -s 'config."claim.name"=groups' \
+  -s 'config."full.path"=false' \
+  -s 'config."id.token.claim"=true' \
+  -s 'config."access.token.claim"=true' \
+  -s 'config."userinfo.token.claim"=true'
+```
+
+### Set edirect URI
+```bash
+sudo $KCADM update "clients/$CLIENT_UUID" --config "$KCADM_CFG" \
+  -r external_providers \
+  -s 'redirectUris=["https://oauth-openshift.apps-crc.testing/*"]' \
+  -s 'webOrigins=["https://oauth-openshift.apps-crc.testing"]'
 ```

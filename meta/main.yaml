@@ -11,6 +11,7 @@ galaxy_info:
     - sso
 
 dependencies:
+  - role: ansible-role-firewall
   - role: ansible-role-cert-generator
     when: keycloak_manage_certs | bool
     vars:
