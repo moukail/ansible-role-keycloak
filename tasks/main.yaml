@@ -81,6 +81,7 @@
     group: "{{ keycloak_group }}"
     mode: "0640"
   register: keycloak_config_result
+  notify: restart keycloak
 
 - name: Check whether Keycloak optimized build marker exists
   ansible.builtin.stat:
@@ -95,6 +96,7 @@
     KC_HOME: "{{ keycloak_dir }}"
   register: keycloak_build_result
   when: not keycloak_extracted.stat.exists or keycloak_config_result is changed or not keycloak_built_marker.stat.exists
+  notify: restart keycloak
 
 - name: Set ownership of built Keycloak libraries
   ansible.builtin.file:
@@ -159,6 +161,10 @@
     owner: root
     group: root
     mode: "0644"
+  notify: restart keycloak
+
+- name: Flush Keycloak handlers
+  ansible.builtin.meta: flush_handlers
 
 - name: Enable and start Keycloak
   ansible.builtin.systemd:

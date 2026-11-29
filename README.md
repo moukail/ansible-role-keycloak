@@ -51,6 +51,20 @@ sudo /opt/keycloak/bin/kcadm.sh update "users/$USER_ID/groups/$GROUP_ID" --confi
 sudo /opt/keycloak/bin/kcadm.sh get users -r demorealm --fields 'id,username'
 ```
 
+### Remove the user's membership of a group
+```bash
+sudo /opt/keycloak/bin/kcadm.sh delete \
+users/958fde0c-360c-48f8-b5e5-942708fbb36e\
+/groups/e92319be-d5df-4a0c-833a-687fd25ca34c \
+-r external_providers
+```
+
+### Delete user
+```bash
+sudo /opt/keycloak/bin/kcadm.sh delete \
+users/958fde0c-360c-48f8-b5e5-942708fbb36e -r external_providers
+```
+
 ### List the groups for the user
 ```bash
 sudo /opt/keycloak/bin/kcadm.sh get users/$USER_ID/groups -r demorealm

@@ -12,6 +12,15 @@ galaxy_info:
 
 dependencies:
   - role: ansible-role-firewall
+    vars:
+      firewall_ports:
+        - port: 8443/tcp
+          zone: public
+          state: enabled
+      firewall_services:
+        - zone: public
+          service: ssh
+          state: enabled
   - role: ansible-role-cert-generator
     when: keycloak_manage_certs | bool
     vars:
